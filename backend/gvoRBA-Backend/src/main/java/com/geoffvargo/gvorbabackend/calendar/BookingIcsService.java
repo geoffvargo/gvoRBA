@@ -29,7 +29,7 @@ public class BookingIcsService {
 			() -> new BookingNotFoundException(bookingId)
 		);
 		
-		User owner = booking.getUserId();
+		User owner = booking.getUser();
 		if (owner.getName().equalsIgnoreCase(requesterName) || isAdmin) {
 			if (booking.getStatus().equals(BookingStatus.CONFIRMED)) {
 				String uuidStr = properties.productName() + ":booking:" + booking.getId();

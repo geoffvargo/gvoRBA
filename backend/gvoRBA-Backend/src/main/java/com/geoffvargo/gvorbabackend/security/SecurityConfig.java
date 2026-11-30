@@ -1,14 +1,11 @@
 package com.geoffvargo.gvorbabackend.security;
 
-import com.geoffvargo.gvorbabackend.models.*;
-import com.geoffvargo.gvorbabackend.models.Role;
-import com.geoffvargo.gvorbabackend.repos.*;
 import com.geoffvargo.gvorbabackend.security.jwt.*;
 import com.geoffvargo.gvorbabackend.security.oauth2.*;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.*;
 import org.springframework.context.annotation.*;
+import org.springframework.http.*;
 import org.springframework.scheduling.annotation.*;
 import org.springframework.security.authentication.*;
 import org.springframework.security.authorization.*;
@@ -22,7 +19,6 @@ import org.springframework.security.web.*;
 import org.springframework.security.web.authentication.*;
 import org.springframework.web.cors.*;
 
-import java.time.*;
 import java.util.*;
 
 import lombok.*;
@@ -125,6 +121,17 @@ public class SecurityConfig {
 					                           "/api/auth/2fa/verify",
 					                           "/api/auth/2fa/recover"
 				                           ).authenticated()
+				                           .requestMatchers("/api/users/**").access(mfa.hasRole("ADMIN"))
+				                           .requestMatchers(HttpMethod.GET, "/api/bookings").access(
+					                           mfa.hasRole("ADMIN"))
+				                           .requestMatchers(HttpMethod.POST, "/api/bookings/add-bookings").access(
+					                           mfa.hasRole("ADMIN"))
+				                           .requestMatchers(HttpMethod.POST, "/api/rooms/add-room").access(
+					                           mfa.hasRole("ADMIN"))
+				                           .requestMatchers(HttpMethod.PUT, "/api/rooms/*").access(
+					                           mfa.hasRole("ADMIN"))
+				                           .requestMatchers(HttpMethod.DELETE, "/api/rooms/*").access(
+					                           mfa.hasRole("ADMIN"))
 				                           .anyRequest().access(mfa.authenticated()));
 		
 		/// The user services provision the local account (with ROLE_USER) during login:
@@ -183,5 +190,4 @@ public class SecurityConfig {
 	public AuthTokenFilter authTokenFilter() {
 		return new AuthTokenFilter();
 	}
-	
 }

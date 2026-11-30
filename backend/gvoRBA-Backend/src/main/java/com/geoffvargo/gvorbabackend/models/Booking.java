@@ -1,10 +1,7 @@
 package com.geoffvargo.gvorbabackend.models;
 
-import java.awt.print.*;
 import java.time.*;
 import java.util.*;
-
-import javax.annotation.*;
 
 import jakarta.persistence.*;
 import lombok.*;
@@ -27,7 +24,7 @@ public class Booking {
 	
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "user_id")
-	private User userId;
+	private User user;
 	
 	@Column(name = "starts_at", nullable = false)
 	private LocalDateTime startsAt;

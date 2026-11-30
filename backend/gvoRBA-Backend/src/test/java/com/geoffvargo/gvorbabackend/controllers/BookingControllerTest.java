@@ -4,12 +4,14 @@ import com.geoffvargo.gvorbabackend.calendar.*;
 import com.geoffvargo.gvorbabackend.models.*;
 import com.geoffvargo.gvorbabackend.notification.*;
 import com.geoffvargo.gvorbabackend.repos.*;
+import com.geoffvargo.gvorbabackend.security.jwt.*;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.*;
 import org.mockito.*;
 import org.mockito.junit.jupiter.*;
 import org.springframework.context.*;
+import org.springframework.security.core.authority.*;
 
 import java.time.*;
 import java.util.*;
@@ -39,6 +41,7 @@ class BookingControllerTest {
 	private User user;
 	private Room room;
 	private Booking booking;
+	private UserDetailsImpl ownerPrincipal;
 
 	/**
 	 * Builds an existing booking and stubs the repositories so {@code editBooking} can find it.
@@ -54,15 +57,18 @@ class BookingControllerTest {
 		booking = Booking.builder()
 			          .id(42L)
 			          .room(room)
-			          .userId(user)
+			          .user(user)
 			          .startsAt(START)
 			          .endsAt(END)
 			          .purpose("Standup")
 			          .status(BookingStatus.values()[0])
 			          .build();
 
+		/// The authenticated caller is the booking's owner with a plain user role (not admin).
+		ownerPrincipal = new UserDetailsImpl(7L, "Pat", "pat@example.com", null, false,
+		                                     List.of(new SimpleGrantedAuthority("ROLE_USER")));
+
 		when(bookingRepository.findById(42L)).thenReturn(Optional.of(booking));
-		when(userRepository.findById(7L)).thenReturn(Optional.of(user));
 		when(roomRepository.findById(3L)).thenReturn(Optional.of(room));
 		when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
 	}
@@ -84,7 +90,7 @@ class BookingControllerTest {
 	 * Runs {@code editBooking} and returns the {@code changes} list from the published event.
 	 */
 	private List<String> editAndCaptureChanges(BookingRequest request) {
-		controller.editBooking(42L, request);
+		controller.editBooking(42L, request, ownerPrincipal);
 
 		ArgumentCaptor<BookingChangedEvent> captor = ArgumentCaptor.forClass(BookingChangedEvent.class);
 		verify(appEventPublisher).publishEvent(captor.capture());

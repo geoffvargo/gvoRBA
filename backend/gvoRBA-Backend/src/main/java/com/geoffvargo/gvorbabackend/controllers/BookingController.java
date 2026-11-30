@@ -49,7 +49,7 @@ public class BookingController {
 	
 	private void publishCalendarEvent(Booking booking, Boolean cancelled) {
 		String desciption = Objects.toString(booking.getPurpose(), "") +
-		                    "\nBooked by: " + booking.getUserId().getName();
+		                    "\nBooked by: " + booking.getUser().getName();
 		
 		LOGGER.info(desciption);
 		
@@ -71,7 +71,7 @@ public class BookingController {
 	                                          @AuthenticationPrincipal UserDetails userDetails) {
 		String username = userDetails.getUsername();
 		
-		byte[] ans = bookingIcsService.exportIcs(id, username, true).getBytes();
+		byte[] ans = bookingIcsService.exportIcs(id, username, isAdmin(userDetails)).getBytes();
 		
 		ContentDisposition disposition = ContentDisposition.attachment()
 			                                 .filename("bookings-" + id + ".ics")
@@ -98,8 +98,11 @@ public class BookingController {
 	}
 	
 	@PostMapping("/add-booking")
-	public ResponseEntity<Booking> addBooking(@RequestBody BookingRequest request) {
-		User user = userRepository.findById(request.getUserId()).orElseThrow();
+	public ResponseEntity<Booking> addBooking(@RequestBody BookingRequest request,
+	                                          @AuthenticationPrincipal UserDetailsImpl userDetails) {
+		User user = userRepository.findById(
+			isAdmin(userDetails) ? request.getUserId() : userDetails.getId()
+		).orElseThrow();
 		
 		Room room = roomRepository.findById(request.getRoomId()).orElseThrow();
 		
@@ -109,7 +112,7 @@ public class BookingController {
 		
 		Booking booking = Booking.builder()
 			                  .room(room)
-			                  .userId(user)
+			                  .user(user)
 			                  .startsAt(request.getStartsAt())
 			                  .endsAt(request.getEndsAt())
 			                  .purpose(request.getPurpose())
@@ -154,7 +157,7 @@ public class BookingController {
 			
 			booking = Booking.builder()
 				          .room(room)
-				          .userId(user)
+				          .user(user)
 				          .startsAt(request.getStartsAt())
 				          .endsAt(request.getEndsAt())
 				          .purpose(request.getPurpose())
@@ -183,14 +186,18 @@ public class BookingController {
 	}
 	
 	@PatchMapping("{id}/edit")
-	public ResponseEntity<?> editBooking(@PathVariable Long id, @RequestBody BookingRequest request) {
+	public ResponseEntity<?> editBooking(@PathVariable Long id, @RequestBody BookingRequest request,
+	                                     @AuthenticationPrincipal UserDetailsImpl userDetails) {
 		Booking booking = bookingRepository.findById(id).orElseThrow(
 			() -> new BookingNotFoundException(id)
 		);
 		
-		User user = userRepository.findById(request.getUserId()).orElseThrow(
-			() -> new UserNotFoundException(request.getUserId())
-		);
+		if (!booking.getUser().getId().equals(userDetails.getId()) && isAdmin(userDetails)) {
+			return ResponseEntity.notFound()
+				       .build();
+		}
+		
+		User user = booking.getUser();
 		
 		Room room = roomRepository.findById(request.getRoomId()).orElseThrow(
 			() -> new RoomNotFoundException(request.getRoomId())
@@ -246,7 +253,7 @@ public class BookingController {
 		Long id = userRepository.findByName(userDetails.getUsername()).orElseThrow().getId();
 		
 		List<Booking> bookings = bookingRepository.findAll().stream()
-			                         .filter(booking -> Objects.equals(booking.getUserId().getId(), id))
+			                         .filter(booking -> Objects.equals(booking.getUser().getId(), id))
 			                         .toList();
 		
 		return ResponseEntity.ok(bookings);
@@ -259,12 +266,8 @@ public class BookingController {
 			() -> new BookingNotFoundException(id)
 		);
 		
-		List<String> authList = userDetails.getAuthorities().stream()
-			                        .map(GrantedAuthority::getAuthority)
-			                        .toList();
-		
-		if (booking.getUserId().getName().equals(userDetails.getUsername()) ||
-		    authList.contains("ROLE_ADMIN")) {
+		if (booking.getUser().getName().equals(userDetails.getUsername()) ||
+		    isAdmin(userDetails)) {
 			bookingRepository.delete(booking);
 			publishCalendarEvent(booking, true);
 			return ResponseEntity.ok(booking);
@@ -272,6 +275,13 @@ public class BookingController {
 		
 		return ResponseEntity.notFound()
 			       .build();
+	}
+	
+	private boolean isAdmin(UserDetails userDetails) {
+		return userDetails.getAuthorities().stream()
+			       .map(GrantedAuthority::getAuthority)
+			       .toList()
+			       .contains("ROLE_ADMIN");
 	}
 	
 	@PatchMapping("/cancel/{id}")
@@ -285,25 +295,21 @@ public class BookingController {
 			() -> new UserNotFoundException(userDetails.getId())
 		);
 		
-		List<String> authList = userDetails.getAuthorities().stream()
-			                        .map(GrantedAuthority::getAuthority)
-			                        .toList();
-		
-		if (booking.getUserId().getName().equals(userDetails.getUsername()) ||
-		    authList.contains("ROLE_ADMIN")) {
+		if (booking.getUser().getName().equals(userDetails.getUsername()) ||
+		    isAdmin(userDetails)) {
 			booking.setStatus(BookingStatus.CANCELLED);
 			booking.setCancelledAt(LocalDateTime.now());
 			Booking saved = bookingRepository.save(booking);
 			publishCalendarEvent(booking, true);
 			
 			if (user.getUserPrefs().getEmailNotification() && user.getUserPrefs().getConfirmCancellations()) {
-				if (authList.contains("ROLE_ADMIN")) {
+				if (isAdmin(userDetails)) {
 					log.info("User is ADMIN.");
 					appEventPublisher.publishEvent(
 						new AdminBookingCancelEvent(
 							saved.getId(),
-							saved.getUserId().getEmail(),
-							saved.getUserId().getName(),
+							saved.getUser().getEmail(),
+							saved.getUser().getName(),
 							user.getName(),
 							saved.getRoom().getName(),
 							saved.getStartsAt(),
@@ -336,23 +342,19 @@ public class BookingController {
 			() -> new BookingNotFoundException(id)
 		);
 		
-		List<String> authList = userDetails.getAuthorities().stream()
-			                        .map(GrantedAuthority::getAuthority)
-			                        .toList();
-		
-		if (booking.getUserId().getName().equals(userDetails.getUsername()) ||
-		    authList.contains("ROLE_ADMIN")) {
+		if (booking.getUser().getName().equals(userDetails.getUsername()) ||
+		    isAdmin(userDetails)) {
 			booking.setStatus(BookingStatus.CONFIRMED);
 			booking.setCancelledAt(null);
 			bookingRepository.save(booking);
 			publishCalendarEvent(booking, false);
 			
-			if (booking.getUserId().getUserPrefs().getConfirmBookings()) {
+			if (booking.getUser().getUserPrefs().getConfirmBookings()) {
 				appEventPublisher.publishEvent(
 					new BookingConfirmedEvent(
 						booking.getId(),
-						booking.getUserId().getEmail(),
-						booking.getUserId().getName(),
+						booking.getUser().getEmail(),
+						booking.getUser().getName(),
 						booking.getRoom().getName(),
 						booking.getStartsAt(),
 						booking.getEndsAt()
