@@ -25,7 +25,7 @@ public class BookingRequest {
 	
 	public static BookingRequest fromBooking(Booking booking) {
 		return new BookingRequest(booking.getRoom().getId(),
-			booking.getUserId().getId(),
+			booking.getUser().getId(),
 			booking.getStartsAt(),
 			booking.getEndsAt(),
 			booking.getPurpose(),

@@ -29,6 +29,6 @@ public class BookingCalendarPublisher {
 	}
 	
 	private static @org.jspecify.annotations.NonNull String getDescription(Booking booking) {
-		return Objects.toString(booking.getPurpose(), "") + "\nBooked by: " + booking.getUserId().getName();
+		return Objects.toString(booking.getPurpose(), "") + "\nBooked by: " + booking.getUser().getName();
 	}
 }
