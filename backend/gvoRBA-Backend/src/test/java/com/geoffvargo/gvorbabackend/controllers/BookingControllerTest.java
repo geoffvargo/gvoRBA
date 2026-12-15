@@ -47,6 +47,7 @@ class BookingControllerTest {
 	 * Builds an existing booking and stubs the repositories so {@code editBooking} can find it.
 	 */
 	@BeforeEach
+	/// MARK: setup()
 	void setUp() {
 		user = User.builder().id(7L).email("pat@example.com").name("Pat").build();
 		/// Turn on change notifications so the event is always published and can be captured.

@@ -28,7 +28,6 @@ import lombok.extern.slf4j.*;
 @Slf4j @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/bookings")
-@CrossOrigin(origins = "http://localhost:4200")
 public class BookingController {
 	public static final Logger LOGGER = Logger.getLogger(BookingController.class.getName());
 	
@@ -89,10 +88,18 @@ public class BookingController {
 	}
 	
 	@GetMapping("/{id}")
-	public ResponseEntity<Booking> getBookingById(@PathVariable Long id) {
+	public ResponseEntity<Booking> getBookingById(@PathVariable Long id,
+	                                              @AuthenticationPrincipal UserDetailsImpl userDetails) {
 		Booking booking = bookingRepository.findById(id).orElseThrow(
 			() -> new BookingNotFoundException(id)
 		);
+		
+		if (!booking.getUser().getId().equals(userDetails.getId())
+		    && booking.getAttendees().stream().noneMatch(attendee -> attendee.getId().equals(userDetails.getId()))
+		    && !isAdmin(userDetails)) {
+			ResponseEntity.notFound()
+				.build();
+		}
 		
 		return ResponseEntity.ok(booking);
 	}
@@ -136,7 +143,7 @@ public class BookingController {
 					)
 				);
 			}
-		} catch (DataIntegrityViolationException e) {
+		} catch (CannotAcquireLockException | DataIntegrityViolationException e) {
 			throw new OverlapConflictException(ErrorCode.BOOKING_CONFLICT, HttpStatus.CONFLICT, e.getMessage());
 		}
 		
@@ -192,7 +199,7 @@ public class BookingController {
 			() -> new BookingNotFoundException(id)
 		);
 		
-		if (!booking.getUser().getId().equals(userDetails.getId()) && isAdmin(userDetails)) {
+		if (!booking.getUser().getId().equals(userDetails.getId()) && !isAdmin(userDetails)) {
 			return ResponseEntity.notFound()
 				       .build();
 		}
@@ -336,7 +343,7 @@ public class BookingController {
 	
 	@PatchMapping("/uncancel/{id}")
 	public ResponseEntity<?> uncancelBooking(@PathVariable Long id,
-	                                         @AuthenticationPrincipal UserDetails
+	                                         @AuthenticationPrincipal UserDetailsImpl
 		                                         userDetails) {
 		Booking booking = bookingRepository.findById(id).orElseThrow(
 			() -> new BookingNotFoundException(id)
@@ -346,20 +353,24 @@ public class BookingController {
 		    isAdmin(userDetails)) {
 			booking.setStatus(BookingStatus.CONFIRMED);
 			booking.setCancelledAt(null);
-			bookingRepository.save(booking);
-			publishCalendarEvent(booking, false);
 			
-			if (booking.getUser().getUserPrefs().getConfirmBookings()) {
-				appEventPublisher.publishEvent(
-					new BookingConfirmedEvent(
-						booking.getId(),
-						booking.getUser().getEmail(),
-						booking.getUser().getName(),
-						booking.getRoom().getName(),
-						booking.getStartsAt(),
-						booking.getEndsAt()
-					)
-				);
+			try {
+				bookingRepository.save(booking);
+				publishCalendarEvent(booking, false);
+				if (booking.getUser().getUserPrefs().getConfirmBookings()) {
+					appEventPublisher.publishEvent(
+						new BookingConfirmedEvent(
+							booking.getId(),
+							booking.getUser().getEmail(),
+							booking.getUser().getName(),
+							booking.getRoom().getName(),
+							booking.getStartsAt(),
+							booking.getEndsAt()
+						)
+					);
+				}
+			} catch (CannotAcquireLockException | DataIntegrityViolationException e) {
+				throw new OverlapConflictException(ErrorCode.BOOKING_CONFLICT, HttpStatus.CONFLICT, e.getMessage());
 			}
 			
 			return ResponseEntity.ok(booking);

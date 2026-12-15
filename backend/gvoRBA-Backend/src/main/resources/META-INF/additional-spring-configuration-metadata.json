@@ -4,5 +4,15 @@
 	  "name": "app.oauth2.frontend-redirect-uri",
 	  "type": "java.lang.String",
 	  "description": "Description for app.oauth2.frontend-redirect-uri."
+	},
+	{
+	  "name": "app.mfa.ecryption-password",
+	  "type": "java.lang.String",
+	  "description": "Description for app.mfa.ecryption-password."
+	},
+	{
+	  "name": "app.mfa.ecryption-salt",
+	  "type": "java.lang.String",
+	  "description": "Description for app.mfa.ecryption-salt."
 	}
   ] }

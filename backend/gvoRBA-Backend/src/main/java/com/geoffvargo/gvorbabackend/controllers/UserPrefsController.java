@@ -18,7 +18,6 @@ import lombok.extern.slf4j.*;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("api/userprefs")
-@CrossOrigin(origins = "http://localhost:4200")
 public class UserPrefsController {
 	private final UserPrefsRepository prefsRepository;
 	

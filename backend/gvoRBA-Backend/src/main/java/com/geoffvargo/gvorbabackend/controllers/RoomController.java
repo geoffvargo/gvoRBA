@@ -18,7 +18,6 @@ import lombok.*;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/rooms")
-@CrossOrigin(origins = "http://localhost:4200")
 public class RoomController {
 	public static final Logger LOGGER = LoggerFactory.getLogger(RoomController.class);
 	

@@ -9,7 +9,7 @@ import org.springframework.security.core.authority.*;
 
 import java.util.*;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 class TotpFactorAuthorizationManagerTest {
 	private final TotpFactorAuthorizationManager manager = new TotpFactorAuthorizationManager();

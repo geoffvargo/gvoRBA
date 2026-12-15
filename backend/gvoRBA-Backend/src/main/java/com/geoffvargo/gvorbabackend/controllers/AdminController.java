@@ -21,7 +21,6 @@ import lombok.*;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/users")
-@CrossOrigin("http://localhost:4200")
 public class AdminController {
 	public static final Logger LOGGER = Logger.getLogger(AdminController.class.getName());
 	
