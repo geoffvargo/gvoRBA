@@ -1,5 +1,7 @@
 package com.geoffvargo.gvorbabackend.models;
 
+import com.fasterxml.jackson.annotation.*;
+
 import java.time.*;
 import java.util.*;
 
@@ -41,6 +43,11 @@ public class Booking {
 	@Enumerated(EnumType.STRING)
 	@Column(name = "status")
 	private BookingStatus status;
+	
+	@JsonIgnore
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "cancelled_by")
+	private User cancelledBy;
 	
 	@ManyToMany
 	@JoinTable(name = "booking_attendee",

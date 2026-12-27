@@ -42,13 +42,6 @@
 	
 	<dependencyManagement>
 	    <dependencies>
-	        <dependency>
-	            <artifactId>testcontainers-bom</artifactId>
-	            <groupId>org.testcontainers</groupId>
-	            <scope>import</scope>
-	            <type>pom</type>
-	            <version>1.20.4</version>
-	        </dependency>
 		    <dependency>
                 <groupId>me.paulschwarz</groupId>
                 <artifactId>spring-dotenv-bom</artifactId>
@@ -159,19 +152,19 @@
         <version>0.12.7</version>
     </dependency>
 		
-		<!-- TESTING -->
+		<!-- MARK: TESTING -->
 		<dependency>
 		    <artifactId>spring-boot-testcontainers</artifactId>
 		    <groupId>org.springframework.boot</groupId>
 		    <scope>test</scope>
 		</dependency>
 		<dependency>
-		    <artifactId>junit-jupiter</artifactId>
+		    <artifactId>testcontainers-junit-jupiter</artifactId>
 		    <groupId>org.testcontainers</groupId>
 		    <scope>test</scope>
 		</dependency>
 		<dependency>
-		    <artifactId>postgresql</artifactId>
+		    <artifactId>testcontainers-postgresql</artifactId>
 		    <groupId>org.testcontainers</groupId>
 		    <scope>test</scope>
 		</dependency>

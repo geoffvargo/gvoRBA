@@ -126,8 +126,9 @@ public class SecurityConfig {
 					                           mfa.hasRole("ADMIN"))
 				                           .requestMatchers(HttpMethod.POST, "/api/bookings/add-bookings").access(
 					                           mfa.hasRole("ADMIN"))
-				                           .requestMatchers(HttpMethod.POST, "/api/rooms/add-room").access(
-					                           mfa.hasRole("ADMIN"))
+				                           .requestMatchers(HttpMethod.POST, "/api/rooms/add-room",
+					                           "/api/rooms/add-rooms")
+				                           .access(mfa.hasRole("ADMIN"))
 				                           .requestMatchers(HttpMethod.PUT, "/api/rooms/*").access(
 					                           mfa.hasRole("ADMIN"))
 				                           .requestMatchers(HttpMethod.DELETE, "/api/rooms/*").access(

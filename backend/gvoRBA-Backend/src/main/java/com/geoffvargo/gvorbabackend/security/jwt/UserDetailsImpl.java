@@ -14,6 +14,7 @@ import java.util.*;
 import lombok.*;
 
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class UserDetailsImpl implements UserDetails {
@@ -21,23 +22,23 @@ public class UserDetailsImpl implements UserDetails {
 	private static final long serialVersionUID = 1L;
 	
 	@Getter
-	private Long id;
+	private Long id = -1L;
 	
 	@Getter
-	private String username;
+	private String username = "";
 	
 	@Getter
-	private String email;
+	private String email = "";
 	
 	@Getter
 	@JsonIgnore
-	private String password;
+	private String password = "";
 	
 	@Getter
-	private Collection<? extends GrantedAuthority> authorities;
+	private Collection<? extends GrantedAuthority> authorities = new ArrayList<>();
 	
 	@Getter
-	private boolean multifactor;
+	private boolean multifactor = false;
 	
 	public UserDetailsImpl(Long id, String name, String email, String password, boolean multifactor,
 	                       List<? extends GrantedAuthority> authority) {

@@ -2,7 +2,7 @@
 
 - **Version:** 0.2 (Draft)
 - **Status:** Living document — updated as decisions are made
-- **Last updated:** 2026-10-07
+- **Last updated:** 2026-12-27
 - **Reflects:** `master` @ `ce7c3b8` (merge of PR #79)
 
 ---
@@ -93,6 +93,26 @@ Numbered for traceability. Each requirement is testable.
 - **FR-1.8** Behind CloudFront, the OAuth2 `redirect_uri` is pinned to `OAUTH2_BASE_URL` (the public
   CloudFront origin). When unset (local runs), Spring's `{baseUrl}` is used.
   See `docs/fixes/oauth2-aws-fix-2026-09-25.md`.
+- **FR-1.9** A signed-in user can set up TOTP two-factor authentication (2FA) with an authenticator app, in two steps:
+    1. **Setup** creates a new secret and returns it as an `otpauth://` URI (for a QR code) and as Base32 text
+       (for manual entry). 2FA is not active yet.
+    2. **Confirm** checks the first 6-digit code from the app, marks the user as enrolled, returns 10 single-use
+       recovery codes, and replaces the session with a verified one. The recovery codes are shown only once.
+- **FR-1.10** 2FA applies to a user who is enrolled and has the `multifactor` preference on (FR-7.1). For that user,
+  password sign-in and OAuth2 sign-in both start a **pending** session. A pending session can only verify, recover,
+  refresh, or sign out; every other endpoint that needs a signed-in user returns 401 with `MFA_REQUIRED`, and the
+  frontend then opens `/mfa`.
+- **FR-1.11** A user with a pending session can **verify** it with a current 6-digit code. The server revokes the old
+  refresh token and issues a new access token and refresh token that are marked as verified. Refreshing a verified
+  session keeps it verified.
+- **FR-1.12** A user with a pending session can **recover** it with an unused recovery code instead of a 6-digit code.
+  That recovery code cannot be used again.
+- **FR-1.13** An enrolled user can **disable** 2FA by entering a current 6-digit code. A pending session cannot do this.
+  Disabling deletes the secret and the recovery codes. It does not change the `multifactor` preference.
+- **FR-1.14** A 6-digit code is valid for its own 30-second step and for one step either side. Once a code is accepted,
+  that step and all earlier steps are rejected for that user. After 5 failed codes (6-digit or recovery) within
+  5 minutes, further attempts return 429 with `TOO_MANY_ATTEMPTS`.
+- **FR-1.15** TOTP secrets are stored encrypted (AES-GCM), and recovery codes are stored as SHA-256 hashes.
 
 ### 4.2 Room catalog
 
@@ -133,6 +153,8 @@ Numbered for traceability. Each requirement is testable.
   edit.
 - **FR-3.10** A booking may list zero or more other users as **attendees**. Attendees are selected from the user
   directory when creating or editing a booking and are shown on the booking details page.
+- **FR-3.11** Any signed-in user can list the enabled users to choose attendees from. The list contains only each
+  user's ID and name; the full user list stays admin-only (FR-5.1).
 
 ### 4.4 Availability
 
@@ -171,6 +193,28 @@ Numbered for traceability. Each requirement is testable.
   for an inclusive date range as a single `.ics` file. The range may not exceed 366 days and `to` may
   not precede `from` (400); a Google API failure returns 502.
 
+### 4.7 User Preferences and Email Notifications
+
+- **FR-7.1** Every user has one set of preferences, created with the account. All switches are off by default:
+
+  | Preference                | Meaning                                                                         |
+  |---------------------------|---------------------------------------------------------------------------------|
+  | `emailNotification`       | Main switch: when off, no notification email is sent to the user                 |
+  | `multifactor`             | Ask for a second factor at sign-in, once the user is enrolled (FR-1.10)         |
+  | `confirmBookings`         | Email the user when their booking is created or restored                        |
+  | `confirmCancellations`    | Email the user when they cancel their own booking                               |
+  | `notifyOnAdminCancel`     | Email the user when an admin cancels their booking                              |
+  | `notifyOnBookingChange`   | Email the user when their booking is edited                                     |
+  | `notifyOnRoomDeactivated` | Email the user when one of their favorite rooms is deactivated or reactivated   |
+  | `favoriteRooms`           | The set of room IDs that `notifyOnRoomDeactivated` applies to                   |
+
+- **FR-7.2** A user can view and change their own preferences. An admin can view and change any user's preferences.
+- **FR-7.3** The system sends an email for each event in FR-7.1 when both `emailNotification` and that event's switch
+  are on for the recipient. The recipient of a booking email is the booking's owner. Confirmation and change emails
+  include the booking as an `.ics` attachment, and change emails also list the fields that changed.
+- **FR-7.4** Emails are sent asynchronously after the change is saved. A mail failure is logged and never fails the
+  request that caused it.
+
 ## 5. Non-Functional Requirements
 
 - **NFR-1 (Security).** All API endpoints except `/api/health`, `/api/ping`, `/api/auth/public/**`,
@@ -205,7 +249,25 @@ interpreted in the configured calendar time zone where a zone is required (Googl
 | `enabled` (boolean, not null)                                  |
 | `authProvider` (`LOCAL` \| `GOOGLE` \| `GITHUB`, default `LOCAL`) |
 | `providerId` (string, nullable)                                |
+| `totpSecret` (AES-GCM ciphertext, Base64; `null` until 2FA setup) (V11) |
+| `totpLastStep` (Long, nullable — last accepted TOTP time step) (V11) |
+| `totpEnrolled` (boolean, not null, default `false`) (V12)      |
 | **Constraint** `UNIQUE (auth_provider, provider_id)` (V6)      |
+
+| **UserPrefs** (V9, V10)                                        |
+|----------------------------------------------------------------|
+| `id` (Long, PK)                                                |
+| `user` (FK → User, unique, `ON DELETE CASCADE`)                |
+| `emailNotification`, `multifactor`, `confirmBookings`, `confirmCancellations`, `notifyOnAdminCancel`, `notifyOnBookingChange`, `notifyOnRoomDeactivated` (boolean, not null, default `false`) |
+| `favoriteRooms` (set of room IDs, in join table `user_prefs_room_ids`) |
+
+| **RecoveryCode** (V11)                                         |
+|----------------------------------------------------------------|
+| `id` (Long, PK)                                                |
+| `user` (FK → User, `ON DELETE CASCADE`)                        |
+| `codeHash` (SHA-256 hex, not null)                             |
+| `usedAt` (timestamp; `null` while the code is unused)          |
+| **Constraint** `UNIQUE (user_id, code_hash)`                   |
 
 | **Room**                                  |
 |-------------------------------------------|
@@ -225,7 +287,7 @@ interpreted in the configured calendar time zone where a zone is required (Googl
 | `startsAt`, `endsAt` (timestamp, not null)                                                                                                        |
 | `purpose` (short text, optional)                                                                                                                  |
 | `status` (`CONFIRMED` \| `CANCELLED`)                                                                                                             |
-| `cancelledAt` (timestamp, nullable); `cancelled_by` (FK → User, nullable — column exists, not yet mapped)                                         |
+| `cancelledAt` (timestamp, nullable); `cancelledBy` (FK → User, nullable — the user who cancelled)                                                  |
 | `attendees` (M:N → User via `booking_attendee`)                                                                                                   |
 | **Constraint** `bookings_no_overlap EXCLUDE USING gist (room_id WITH =, tsrange(starts_at, ends_at, '[)') WITH &&) WHERE (cancelled_at IS NULL)` (V3) |
 
@@ -241,6 +303,7 @@ interpreted in the configured calendar time zone where a zone is required (Googl
 | `tokenHash` (unique, not null)     |
 | `expiresAt` (timestamp, not null)  |
 | `revokedAt` (timestamp, nullable)  |
+| `mfaVerified` (boolean, not null, default `false`) (V11) |
 
 | **AuthHandoffCode** (V7 — reserved, not wired)   |
 |--------------------------------------------------|
@@ -263,6 +326,10 @@ via the refresh-token cookie instead (FR-1.7).
 | V6      | `V6__oauth_provider_columns.sql`          | `auth_provider`, `provider_id`, unique pair            |
 | V7      | `V7__create_auth_handoff_code_table.sql`  | `auth_handoff_code` table                              |
 | V8      | `V8__booking_attendee.sql`                | `booking_attendee` join table                          |
+| V9      | `V9__create_user_prefs.sql`               | `user_prefs`, `user_prefs_room_ids`; default row per user |
+| V10     | `V10__additional_user_prefs.sql`          | three more `user_prefs` switches                       |
+| V11     | `V11__two_factor.sql`                     | TOTP columns, `mfa_verified`, `recovery_code` table    |
+| V12     | `V12__users_totp_fields.sql`              | `users.totp_enrolled`                                  |
 
 A full ERD is maintained in `docs/erd.png`, and will be regenerated when/if the schema changes.
 
@@ -281,6 +348,20 @@ REST over HTTPS, JSON request/response. This section is the inventory of what `m
 
 Refresh cookie: `refreshToken`, `HttpOnly`, `Secure`, `Path=/api/auth`, `SameSite` from
 `app.cookie.same-site`, max-age from `app.refresh.ttl-days`.
+
+Sign-in and refresh responses include `mfaRequired`; `true` means the session is pending (FR-1.10).
+
+### Two-factor (`/api/auth/2fa`)
+
+- `GET /status` – `{ enabled }`: whether the user is enrolled
+- `POST /setup` – create a secret; returns the `otpauth://` URI and the Base32 secret
+- `POST /confirm` – finish enrollment (body: `code`); returns the recovery codes and a verified session
+- `POST /verify` – verify a pending session (body: `code`)
+- `POST /recover` – verify a pending session with a recovery code (body: `recoveryCode`)
+- `POST /disable` – remove the enrollment (body: `code`) (204)
+
+`confirm`, `verify`, and `recover` also replace the refresh-token cookie. A pending session can call only `verify`
+and `recover`.
 
 ### OAuth2 (Spring Security defaults)
 
@@ -304,8 +385,8 @@ Refresh cookie: `refreshToken`, `HttpOnly`, `Secure`, `Path=/api/auth`, `SameSit
 - `GET /{id}` – booking details
 - `GET /me` – current user's bookings
 - `POST /add-booking` – create booking (body: `roomId`, `userId`, `startsAt`, `endsAt`, `purpose`,
-  `status`, `attendees?: Long[]`); 409 on conflict
-- `POST /add-bookings` – bulk create; conflicting entries are skipped
+  `status`, `attendees?: Long[]`); `userId` is used only when the caller is an admin; 409 on conflict
+- `POST /add-bookings` – bulk create; conflicting or invalid entries are skipped (admin)
 - `PATCH /{id}/edit` – edit booking (same body as create; `attendees` replaces the set); 409 on conflict
 - `PATCH /cancel/{id}` – soft-cancel (owner or admin)
 - `PATCH /uncancel/{id}` – restore a cancelled booking (owner or admin)
@@ -325,6 +406,15 @@ Refresh cookie: `refreshToken`, `HttpOnly`, `Secure`, `Path=/api/auth`, `SameSit
 - `PATCH /{id}/update` – update name, email, role, enabled (admin)
 - `PATCH /{id}/role` – change role (admin; cannot change own role)
 - `PATCH /{id}/toggle-active` – activate/deactivate user (admin; cannot target self)
+
+### User directory (`/api/directory`)
+
+- `GET /users` – ID and name of every enabled user (FR-3.11)
+
+### User preferences (`/api/userprefs`)
+
+- `GET /{id}/get-prefs` – preferences of the user with this user ID (that user or an admin)
+- `POST /{id}/set-prefs` – replace those preferences (that user or an admin)
 
 ### Misc
 
@@ -348,7 +438,9 @@ Target shape for all error responses:
 
 Documented error codes: `VALIDATION_FAILED`, `AUTHENTICATION_REQUIRED`,
 `FORBIDDEN`, `NOT_FOUND`, `BOOKING_CONFLICT`, `OUT_OF_HOURS`,
-`ROOM_INACTIVE`, `INTERNAL_ERROR`.
+`ROOM_INACTIVE`, `INTERNAL_ERROR`, `INVALID_REFRESH_TOKEN`, `MFA_REQUIRED`, `INVALID_OTP`,
+`INVALID_RECOVERY_CODE`, `TOO_MANY_ATTEMPTS`, `MFA_ALREADY_ENABLED`, `MFA_NOT_ENABLED`,
+`MFA_SETUP_NOT_STARTED`.
 
 ## 8. Frontend (Angular)
 
@@ -362,6 +454,7 @@ Defined in `frontend/gvorba-frontend/src/app/app.routes.ts`.
 | `/signup`             | none   | Local registration                          |
 | `/access-denied`      | none   | Shown when a guard rejects navigation       |
 | `/oauth2/callback`    | none   | OAuth2 handoff (FR-1.7)                     |
+| `/mfa`                | pending 2FA | Enter a 6-digit or recovery code; other visitors go to `/` (FR-1.10) |
 | `/home`               | member | User home                                   |
 | `/rooms`              | member | Browse and filter rooms                     |
 | `/rooms/:id`          | member | Room detail & week calendar                 |
@@ -416,9 +509,12 @@ Captured as ADRs in `docs/adr/`. Current set:
 - **ADR-0004** — Range-scoped room bookings endpoint (supersedes the original
   single-date endpoint).
 - **ADR-0005** — Room calendar rendered with CSS Grid + subgrid driven by Angular style bindings.
+- **ADR-0006** — TOTP two-factor authentication for JWT sign-in (extends ADR-0002).
+- **ADR-0007** — OAuth2 sign-in handed off through the refresh-token cookie (builds on ADR-0002).
+- **ADR-0008** — One-way Google Calendar sync through asynchronous after-commit events.
+- **ADR-0009** — Booking rules enforced on the server and tested against real PostgreSQL (extends ADR-0001).
 
-Decisions made in code but not yet written up as ADRs: OAuth2 handoff via refresh-token cookie
-(rather than a one-time code), and one-way Google Calendar sync via after-commit async events.
+Decision made in code but not yet written up as an ADR: the attendees model (IMP-26).
 
 Fix write-ups live in `docs/fixes/`.
 
@@ -482,19 +578,18 @@ Each item is a requirement above that `master` does not yet meet. File and membe
 
 | Requirement      | Gap on `master`                                                                                                                                                          | Location                                                        |
 |------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------|
-| NFR-1            | No server-side role checks: every non-public endpoint only requires authentication; admin restriction is enforced by Angular `adminGuard` alone.                         | `SecurityConfig.securityFilterChain`; all controllers           |
-| FR-6.1           | `downloadIcs()` always passes `isAdmin = true`, so any authenticated user can export any confirmed booking.                                                              | `BookingController.downloadIcs` → `BookingIcsService.exportIcs` |
-| FR-3.9           | `editBooking()` performs no ownership check and does not publish a `BookingCalendarEvent`, so edits never reach Google Calendar.                                         | `BookingController.editBooking`                                 |
-| FR-3.8           | `uncancelBooking()` does not catch `DataIntegrityViolationException`, so a taken slot is not translated to `OverlapConflictException` (`BOOKING_CONFLICT`).               | `BookingController.uncancelBooking`                             |
-| FR-3.6 / FR-3.7  | `cancelled_by` is never written; the column is unmapped on `Booking`.                                                                                                    | `Booking`, `BookingController.cancelBooking`                    |
-| FR-3.1 / FR-4.4  | No server-side validation of slot boundary, duration, horizon, or working hours; enforced only by the booking form.                                                      | `BookingController.addBooking`, `editBooking`                   |
+| FR-3.9 / FR-6.2  | `editBooking()` does not publish a `BookingCalendarEvent`, so edits never reach Google Calendar (IMP-10).                                                                | `BookingController.editBooking`                                 |
+| FR-3.1 / FR-4.4  | `editBooking()` validates the booking's old times instead of the requested ones, so an edit can break the slot, duration, horizon, or working-hours rules.               | `BookingController.editBooking`                                 |
 | FR-3.2 (bulk)    | `addBookings()` does not persist `attendees`.                                                                                                                            | `BookingController.addBookings`                                 |
 | FR-4.1           | Range endpoint not implemented; backend accepts a single optional `?date=` date-time.                                                                                    | `RoomController.getBookings`                                    |
-| FR-5.3           | Deactivating a user does not cancel their future bookings.                                                                                                               | `AdminController.toggleActive`                                  |
+| FR-5.3           | Deactivating a user through `PATCH /api/users/{id}/update` (`enabled: false`) does not cancel their future bookings; only `toggle-active` does.                          | `AdminController.updateUser`                                    |
 | FR-2.4           | Duplicate name/location throws `UsernameNotFoundException` instead of a 409/validation error.                                                                            | `RoomController.addRoom`                                        |
 | ADR-0001         | `Booking` has no `@Version` field; conflict prevention relies on the exclusion constraint alone.                                                                         | `Booking`                                                       |
 | Error model (§7) | Several paths return ad-hoc bodies (e.g. sign-in failure returns 404 with `{message, error}`; sign-up duplicate returns 400 plain text).                                  | `AuthController.signin`, `signup`                               |
 | FR-6.3           | `GET /api/calendar/booking.ics` is a stub returning `null`.                                                                                                              | `CalendarExportController.exportBookingToIcs`                   |
+| FR-7.1           | `confirmCancellations` is missing from `UserPrefsDto`, so no user can turn it on.                                                                                        | `UserPrefsDto`, `UserPrefsController.setPrefs`                  |
+| FR-7.3           | An admin's cancellation checks the admin's own `emailNotification` and `confirmCancellations` instead of the owner's `emailNotification` and `notifyOnAdminCancel`.      | `BookingController.cancelBooking`                               |
+| FR-7.3           | `editBooking()` sends the email if either switch is on instead of both; `uncancelBooking()` ignores `emailNotification`.                                                 | `BookingController.editBooking`, `uncancelBooking`              |
 | —                | `provideHttpClient()` is registered twice (plain, then with `withInterceptors`).                                                                                         | `frontend/gvorba-frontend/src/app/app.config.ts`                |
 
 ## 13. Future Goals and Improvements
@@ -514,29 +609,31 @@ hardening, and engineering quality. Items are ordered by priority within each su
 ### 13.2 Security and authorization
 
 - **IMP-1** Restrict admin endpoints to `ROLE_ADMIN` on the server (method-level or path-level rules).
-  `adminGuard` remains as UX. Closes NFR-1.
+  `adminGuard` remains as UX. Closes NFR-1. **Done** (PR #92, commit `eb9a147`).
 - **IMP-2** Derive the booking owner from the authenticated principal. `BookingController.addBooking`
   currently trusts `BookingRequest.userId` from the request body, so a member can create bookings
-  owned by another user.
+  owned by another user. **Done** (PR #92).
 - **IMP-3** Pass the caller's real admin status from `BookingController.downloadIcs` to
-  `BookingIcsService.exportIcs`. Closes the FR-6.1 gap.
-- **IMP-4** Add an owner-or-admin check to `BookingController.editBooking`. Closes the FR-3.9 gap.
+  `BookingIcsService.exportIcs`. Closes the FR-6.1 gap. **Done** (PR #92).
+- **IMP-4** Add an owner-or-admin check to `BookingController.editBooking`. Closes the ownership half of the
+  FR-3.9 gap; IMP-10 covers the rest. **Done** (commit `eb9a147`).
 - **IMP-5** Restrict the `user1` / `admin` seed accounts (password `password1`) created by
   `SecurityConfig.initData` to the `dev` profile. `initData` has no `@Profile`, so it runs in every
-  profile.
+  profile. **Done** (PR #92; the accounts moved to `DevSeedData`).
 - **IMP-6** Remove the per-controller `@CrossOrigin("http://localhost:4200")` annotations from
   `BookingController`, `RoomController`, and `AdminController`. `SecurityConfig.corsConfigurationSource`
-  is the single CORS source.
+  is the single CORS source. **Done** (commit `eb9a147`).
 
 ### 13.3 Booking correctness
 
 - **IMP-7** Introduce a `BookingService` that owns all booking rules (FR-2.6, FR-3.1, FR-3.2, FR-4.4).
   `BookingController` currently calls repositories directly, so validation has no single home.
 - **IMP-8** Translate `DataIntegrityViolationException` to `BOOKING_CONFLICT` on every write path
-  (create, bulk create, edit, uncancel).
-- **IMP-9** Map `cancelled_by` on `Booking` and set it on cancel. Closes FR-3.6 / FR-3.7.
+  (create, bulk create, edit, uncancel). **Done** (commit `0c41d18`).
+- **IMP-9** Map `cancelled_by` on `Booking` and set it on cancel. Closes FR-3.6 / FR-3.7. **Done** (commit `0c41d18`).
 - **IMP-10** Publish a `BookingCalendarEvent` from `editBooking` so edits reach Google Calendar (FR-6.2).
 - **IMP-11** Cancel a user's future bookings when `AdminController.toggleActive` deactivates them (FR-5.3).
+  **Done** (commit `0c41d18`). `AdminController.updateUser` still has the gap (§12).
 - **IMP-12** Implement the `from` / `to` range contract on `RoomController.getBookings` per ADR-0004 (FR-4.1).
 - **IMP-13** Make time zones consistent. Bookings are stored as zone-less `LocalDateTime`.
   `GoogleCalendarSyncService` interprets them in the configured calendar zone, but
@@ -551,7 +648,8 @@ hardening, and engineering quality. Items are ordered by priority within each su
   `UsernameNotFoundException` for missing rooms and duplicate rooms in `RoomController`.
 - **IMP-16** Replace in-memory filtering with repository queries. `BookingController.getMyBookings`
   calls `findAll()` and filters by owner. `RoomController.getAllRooms` calls `findAll()` and filters by
-  name and capacity. Both scale with table size (NFR-3).
+  name and capacity. Both scale with table size (NFR-3). **Done** (commit `0c41d18`). Remaining bug:
+  `getAllRooms` passes `name` and `minCapacity` to the query as `null` when the caller leaves them out.
 - **IMP-17** Move to resource-oriented paths (`POST /api/bookings`, `DELETE /api/bookings/{id}`,
   `POST /api/bookings/{id}/cancel`, `POST /api/rooms`) and drop the duplicate `GET /api/auth/getUser`.
   The frontend `ApiService` must change in the same PR.
@@ -562,7 +660,7 @@ hardening, and engineering quality. Items are ordered by priority within each su
 
 - **IMP-20** Add the NFR-2 concurrency test against real PostgreSQL (e.g. Testcontainers). The
   `bookings_no_overlap` gist exclusion constraint is PostgreSQL-specific, so an in-memory database
-  cannot exercise it.
+  cannot exercise it. **Done** (commit `eb9a147`, `BookingConcurrencyTest`).
 - **IMP-21** Add a spec for `authInterceptor` (none exists, per the NG0200 fix write-up) and for
   `BookingStore.updateBooking`'s reload-after-PATCH behaviour (none exists, per the stale-details fix
   write-up).
@@ -579,8 +677,8 @@ hardening, and engineering quality. Items are ordered by priority within each su
 
 ### 13.7 Documentation
 
-- **IMP-26** Write ADRs for: the OAuth2 handoff via refresh-token cookie, the one-way Google Calendar
-  sync design, and the attendees model.
+- **IMP-26** Write ADRs for: the OAuth2 handoff via refresh-token cookie (**Done**, ADR-0007), the one-way
+  Google Calendar sync design (**Done**, ADR-0008), and the attendees model.
 - **IMP-27** Decide the fate of `AuthHandoffCode`: wire it into the OAuth2 flow, or drop it with a new
   migration that removes `auth_handoff_code` (V7). Record the choice in the OAuth2 ADR (IMP-26).
 - **IMP-28** Regenerate `docs/erd.png` to include V6–V8.
@@ -600,8 +698,8 @@ after v1. None are committed; each would be specified with its own functional re
   splitting results.
 - **Waitlisting.** Members can join a waitlist for a taken slot and are offered it when the booking is cancelled. Depends on
   notifications (below) to be useful.
-- **Notifications.** Email, and later real-time push, for booking confirmations, cancellations (especially admin-initiated ones,
-  FR-3.6), attendee invitations (FR-3.10), and waitlist offers.
+- **Notifications — remaining scope.** Email for booking and room changes is implemented (§4.7). Remaining: attendee
+  invitations (FR-3.10), waitlist offers, and real-time push.
 - **Check-in and no-show release.** A booking must be checked in within a grace period after `startsAt`; unclaimed
   bookings are auto-cancelled so the room returns to availability. Open questions: the grace period length, whether
   check-in happens in-app or from a room-side device, and how auto-cancellation is recorded under FR-3.7.
