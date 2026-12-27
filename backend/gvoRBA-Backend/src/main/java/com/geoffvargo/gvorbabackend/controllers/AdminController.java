@@ -33,13 +33,13 @@ public class AdminController {
 	
 	private final BookingService bookingService;
 	
-	/// MARK: loadAllUsers()
+	// MARK: loadAllUsers()
 	@GetMapping("/")
 	public ResponseEntity<List<User>> loadAllUsers() {
 		return ResponseEntity.ok(userRepository.findAll());
 	}
 	
-	/// MARK: getUser()
+	// MARK: getUser()
 	@GetMapping("/{id}")
 	public ResponseEntity<UserDto> getUser(@PathVariable long id) {
 		User user = userRepository.findById(id).orElseThrow(
@@ -49,7 +49,7 @@ public class AdminController {
 		return ResponseEntity.ok(UserDto.fromUser(user));
 	}
 	
-	/// MARK: createUser()
+	// MARK: createUser()
 	@PutMapping("/create")
 	public ResponseEntity<UserDto> createUser(@RequestBody UserDto userDto) {
 		Role role = roleRepository.findByRoleName(userDto.role().roleName()).orElseThrow(
@@ -72,7 +72,7 @@ public class AdminController {
 		return ResponseEntity.ok(UserDto.fromUser(user));
 	}
 	
-	/// MARK: updateUser()
+	// MARK: updateUser()
 	@PatchMapping("/{id}/update")
 	public ResponseEntity<UserDto> updateUser(@PathVariable Long id,
 	                                          @RequestBody UserUpdateRequest updateRequest) {
@@ -92,7 +92,7 @@ public class AdminController {
 		return ResponseEntity.ok(updatedUserDto);
 	}
 	
-	/// MARK: updateRole()
+	// MARK: updateRole()
 	@PatchMapping("/{id}/role")
 	public ResponseEntity<Role> updateRole(@AuthenticationPrincipal UserDetails userDetails,
 	                                       @PathVariable Long id,
@@ -116,7 +116,7 @@ public class AdminController {
 		return ResponseEntity.ok(role);
 	}
 	
-	/// MARK: toggleActive()
+	// MARK: toggleActive()
 	@PatchMapping("/{id}/toggle-active")
 	public ResponseEntity<User> toggleActive(@AuthenticationPrincipal UserDetails userDetails,
 	                                         @PathVariable Long id) {
