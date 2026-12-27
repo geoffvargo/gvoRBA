@@ -20,9 +20,9 @@ import lombok.*;
 
 import static org.assertj.core.api.Assertions.*;
 
+@Testcontainers
 @SpringBootTest(properties = {"app.mfa.ecryption-password=concurrency-test-only",
                               "app.mfa.ecryption-salt=0123456789abcdef"})
-@Testcontainers
 class BookingConcurrencyTest {
 	@Container
 	@ServiceConnection
@@ -47,12 +47,11 @@ class BookingConcurrencyTest {
 	Room room;
 	
 	@BeforeEach
-	@SuppressWarnings("OptionalGetWithoutIsPresent")
 	/// MARK: createMemberAndRoom()
 	void createMemberAndRoom() {
 		String suffix = String.valueOf(System.nanoTime());
 		
-		Role role = roleRepository.findByRoleName(AppRole.ROLE_USER).get();
+		Role role = roleRepository.findByRoleName(AppRole.ROLE_USER).orElseThrow();
 		
 		User user = User.builder()
 			            .name("test person" + suffix)
@@ -123,8 +122,13 @@ class BookingConcurrencyTest {
 		Callable<Outcome> tasks = () -> attemptBooking(bookingRequest, userDetails, barry);
 		
 		try (ExecutorService threads = Executors.newFixedThreadPool(CALLERS)) {
-			val results = threads.invokeAll(Collections.nCopies(CALLERS, tasks), 20, TimeUnit.SECONDS)
-				              .stream().map(Future::resultNow).toList();
+//			val results = threads.invokeAll(Collections.nCopies(CALLERS, tasks), 20, TimeUnit.SECONDS)
+//				              .stream().map(Future::resultNow).toList();
+			List<Outcome> results = new ArrayList<>();
+			
+			for (Future<Outcome> f : threads.invokeAll(Collections.nCopies(CALLERS, tasks), 20, TimeUnit.SECONDS)) {
+				results.add(f.get());
+			}
 			
 			assertThat(results).containsOnlyOnce(Outcome.BOOKED);
 			assertThat(bookingRepository.findForRoomInRange(room.getId(), timeslot, end))

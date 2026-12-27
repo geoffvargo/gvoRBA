@@ -9,6 +9,19 @@ import jakarta.servlet.http.*;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+	@ExceptionHandler(BookingRuleException.class)
+	public ResponseEntity<ApiError> handleBookingRule(BookingRuleException e, HttpServletRequest request) {
+		ApiError err = new ApiError(
+			Instant.now(),
+			HttpStatus.CONFLICT.value(),
+			e.getCode(),
+			e.getMessage(),
+			request.getRequestURI()
+		);
+		
+		return ResponseEntity.status(e.getStatus()).body(err);
+	}
+	
 	@ExceptionHandler(OverlapConflictException.class)
 	public ResponseEntity<ApiError> handleConflict(OverlapConflictException ex, HttpServletRequest request) {
 		ApiError err = new ApiError(

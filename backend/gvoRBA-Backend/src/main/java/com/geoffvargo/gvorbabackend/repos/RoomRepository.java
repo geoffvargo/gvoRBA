@@ -13,4 +13,5 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
 	Optional<Room> findByName(String name);
 	Optional<Room> findByLocation(String location);
 	boolean existsByLocation(String location);
+	List<Room> findByNameContainingAndCapacityGreaterThanEqual(String name, Integer minCapacity);
 }

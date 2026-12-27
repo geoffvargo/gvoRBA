@@ -5,13 +5,13 @@ import com.geoffvargo.gvorbabackend.exceptions.*;
 import com.geoffvargo.gvorbabackend.models.*;
 import com.geoffvargo.gvorbabackend.repos.*;
 import com.geoffvargo.gvorbabackend.security.jwt.*;
+import com.geoffvargo.gvorbabackend.services.*;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.*;
 import org.mockito.*;
 import org.mockito.junit.jupiter.*;
 import org.springframework.context.*;
-import org.springframework.dao.*;
 import org.springframework.http.*;
 import org.springframework.security.core.authority.*;
 
@@ -25,6 +25,8 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class BookingControllerAuthorizationTest {
+	@Mock
+	private BookingService bookingService;
 	@Mock
 	private BookingRepository bookingRepository;
 	@Mock
@@ -82,7 +84,7 @@ class BookingControllerAuthorizationTest {
 		
 		assertThat(result.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 		
-		verify(bookingRepository, never()).save(any(Booking.class));
+		verify(bookingService, never()).saveOrConflict(any(Booking.class));
 	}
 	
 	@Test
@@ -115,7 +117,12 @@ class BookingControllerAuthorizationTest {
 		booking.setStatus(BookingStatus.CANCELLED);
 		booking.setCancelledAt(LocalDateTime.now());
 		
-		when(bookingRepository.save(booking)).thenThrow(new DataIntegrityViolationException("test"));
+		when(bookingService.saveOrConflict(booking)).thenThrow(
+			new OverlapConflictException(
+				ErrorCode.BOOKING_CONFLICT,
+				HttpStatus.CONFLICT,
+				"test"
+			));
 		
 		val userDetails = UserDetailsImpl.builder()
 			                  .id(owner.getId())

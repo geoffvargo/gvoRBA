@@ -1,10 +1,11 @@
 package com.geoffvargo.gvorbabackend.controllers;
 
-import com.geoffvargo.gvorbabackend.models.DTOs.*;
 import com.geoffvargo.gvorbabackend.models.*;
+import com.geoffvargo.gvorbabackend.models.DTOs.*;
 import com.geoffvargo.gvorbabackend.models.User;
 import com.geoffvargo.gvorbabackend.repos.*;
 import com.geoffvargo.gvorbabackend.security.jwt.*;
+import com.geoffvargo.gvorbabackend.services.*;
 
 import org.springframework.dao.*;
 import org.springframework.http.*;
@@ -30,11 +31,15 @@ public class AdminController {
 	
 	private final PasswordEncoder passwordEncoder;
 	
+	private final BookingService bookingService;
+	
+	/// MARK: loadAllUsers()
 	@GetMapping("/")
 	public ResponseEntity<List<User>> loadAllUsers() {
 		return ResponseEntity.ok(userRepository.findAll());
 	}
 	
+	/// MARK: getUser()
 	@GetMapping("/{id}")
 	public ResponseEntity<UserDto> getUser(@PathVariable long id) {
 		User user = userRepository.findById(id).orElseThrow(
@@ -44,6 +49,7 @@ public class AdminController {
 		return ResponseEntity.ok(UserDto.fromUser(user));
 	}
 	
+	/// MARK: createUser()
 	@PutMapping("/create")
 	public ResponseEntity<UserDto> createUser(@RequestBody UserDto userDto) {
 		Role role = roleRepository.findByRoleName(userDto.role().roleName()).orElseThrow(
@@ -66,6 +72,7 @@ public class AdminController {
 		return ResponseEntity.ok(UserDto.fromUser(user));
 	}
 	
+	/// MARK: updateUser()
 	@PatchMapping("/{id}/update")
 	public ResponseEntity<UserDto> updateUser(@PathVariable Long id,
 	                                          @RequestBody UserUpdateRequest updateRequest) {
@@ -85,6 +92,7 @@ public class AdminController {
 		return ResponseEntity.ok(updatedUserDto);
 	}
 	
+	/// MARK: updateRole()
 	@PatchMapping("/{id}/role")
 	public ResponseEntity<Role> updateRole(@AuthenticationPrincipal UserDetails userDetails,
 	                                       @PathVariable Long id,
@@ -108,6 +116,7 @@ public class AdminController {
 		return ResponseEntity.ok(role);
 	}
 	
+	/// MARK: toggleActive()
 	@PatchMapping("/{id}/toggle-active")
 	public ResponseEntity<User> toggleActive(@AuthenticationPrincipal UserDetails userDetails,
 	                                         @PathVariable Long id) {
@@ -126,6 +135,9 @@ public class AdminController {
 		} else {
 			user.setEnabled(false);
 			userRepository.save(user);
+			
+			User admin = userRepository.findById(((UserDetailsImpl) userDetails).getId()).orElseThrow();
+			bookingService.cancelFutureBookings(user, admin);
 		}
 		
 		return ResponseEntity.ok(user);

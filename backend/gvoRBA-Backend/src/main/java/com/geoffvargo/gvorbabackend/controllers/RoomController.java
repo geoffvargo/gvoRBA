@@ -27,25 +27,16 @@ public class RoomController {
 	
 	private final ApplicationEventPublisher appEventPublisher;
 	
+	// MARK: getAllRooms()
 	@GetMapping()
 	public ResponseEntity<?> getAllRooms(@RequestParam(required = false) String name,
 	                                     @RequestParam(required = false) Integer minCapacity) {
-		List<Room> rooms = roomRepository.findAll();
-		
-		if (name != null) {
-			rooms = rooms.stream()
-				        .filter(room -> room.getName().contains(name))
-				        .toList();
-		}
-		if (minCapacity != null) {
-			rooms = rooms.stream()
-				        .filter(r -> r.getCapacity() >= minCapacity)
-				        .toList();
-		}
+		List<Room> rooms = roomRepository.findByNameContainingAndCapacityGreaterThanEqual(name, minCapacity);
 		
 		return ResponseEntity.ok(rooms);
 	}
 	
+	// MARK: getRoomById()
 	@GetMapping("/{id}")
 	public ResponseEntity<?> getRoomById(@PathVariable Long id) {
 		Room room = roomRepository.findById(id).orElseThrow(
@@ -55,6 +46,7 @@ public class RoomController {
 		return ResponseEntity.ok(room);
 	}
 	
+	// MARK: addRoom()
 	@PostMapping("/add-room")
 	public ResponseEntity<?> addRoom(@RequestBody AddRoomRequest request) {
 		if (roomRepository.existsByName(request.getName())) {
@@ -79,6 +71,7 @@ public class RoomController {
 		return ResponseEntity.ok(room);
 	}
 	
+	// MARK: addRooms()
 	@PostMapping("/add-rooms")
 	public ResponseEntity<?> addRooms(@RequestBody List<AddRoomRequest> requests) {
 		List<Room> rooms = new ArrayList<>();
@@ -109,6 +102,7 @@ public class RoomController {
 		return ResponseEntity.ok(rooms);
 	}
 	
+	// MARK: getBookings()
 	@GetMapping("/{id}/bookings")
 	public ResponseEntity<?> getBookings(@PathVariable Long id,
 	                                     @RequestParam(required = false) LocalDateTime date) {
@@ -130,6 +124,7 @@ public class RoomController {
 		return ResponseEntity.ok(bookings);
 	}
 	
+	// MARK: updateRoom()
 	@PutMapping("/{id}")
 	public ResponseEntity<?> updateRoom(@PathVariable Long id, @RequestBody AddRoomRequest request) {
 		Room room = roomRepository.findById(id).orElseThrow(
@@ -168,6 +163,7 @@ public class RoomController {
 		return ResponseEntity.ok(room);
 	}
 	
+	// MARK: deactivateRoom()
 	@DeleteMapping("/{id}")
 	public ResponseEntity<?> deactivateRoom(@PathVariable Long id) {
 		Room room = roomRepository.findById(id).orElseThrow(

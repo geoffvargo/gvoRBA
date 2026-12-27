@@ -7,9 +7,9 @@ import com.geoffvargo.gvorbabackend.models.User;
 import com.geoffvargo.gvorbabackend.notification.*;
 import com.geoffvargo.gvorbabackend.repos.*;
 import com.geoffvargo.gvorbabackend.security.jwt.*;
+import com.geoffvargo.gvorbabackend.services.*;
 
 import org.springframework.context.*;
-import org.springframework.dao.*;
 import org.springframework.http.*;
 import org.springframework.security.core.*;
 import org.springframework.security.core.annotation.*;
@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.lang.reflect.*;
 import java.nio.charset.*;
-import java.time.*;
 import java.util.*;
 import java.util.logging.*;
 
@@ -40,6 +39,8 @@ public class BookingController {
 	private final ApplicationEventPublisher appEventPublisher;
 	
 	private final BookingIcsService bookingIcsService;
+	
+	private final BookingService bookingService;
 	
 	/**
 	 * RFC 5545 8.1: the registered media type is text/calendar.
@@ -65,6 +66,7 @@ public class BookingController {
 		);
 	}
 	
+	// MARK: downloadIcs()
 	@GetMapping("/{id}/calendar.ics")
 	public ResponseEntity<byte[]> downloadIcs(@PathVariable Long id,
 	                                          @AuthenticationPrincipal UserDetails userDetails) {
@@ -82,11 +84,13 @@ public class BookingController {
 			       .body(ans);
 	}
 	
+	// MARK: getAllBookings()
 	@GetMapping()
 	public ResponseEntity<List<Booking>> getAllBookings() {
 		return ResponseEntity.ok(bookingRepository.findAll());
 	}
 	
+	// MARK: getBookingById()
 	@GetMapping("/{id}")
 	public ResponseEntity<Booking> getBookingById(@PathVariable Long id,
 	                                              @AuthenticationPrincipal UserDetailsImpl userDetails) {
@@ -104,6 +108,7 @@ public class BookingController {
 		return ResponseEntity.ok(booking);
 	}
 	
+	// MARK: addBooking()
 	@PostMapping("/add-booking")
 	public ResponseEntity<Booking> addBooking(@RequestBody BookingRequest request,
 	                                          @AuthenticationPrincipal UserDetailsImpl userDetails) {
@@ -112,6 +117,8 @@ public class BookingController {
 		).orElseThrow();
 		
 		Room room = roomRepository.findById(request.getRoomId()).orElseThrow();
+		
+		bookingService.validateSlot(room, request.getStartsAt(), request.getEndsAt());
 		
 		Set<User> attendees = request.getAttendees() == null
 		                      ? new HashSet<>()
@@ -127,29 +134,26 @@ public class BookingController {
 			                  .attendees(attendees)
 			                  .build();
 		
-		try {
-			Booking saved = bookingRepository.save(booking);
-			publishCalendarEvent(booking, false);
-			
-			if (user.getUserPrefs().getConfirmBookings() && user.getUserPrefs().getEmailNotification()) {
-				appEventPublisher.publishEvent(
-					new BookingConfirmedEvent(
-						saved.getId(),
-						user.getEmail(),
-						user.getName(),
-						saved.getRoom().getName(),
-						saved.getStartsAt(),
-						saved.getEndsAt()
-					)
-				);
-			}
-		} catch (CannotAcquireLockException | DataIntegrityViolationException e) {
-			throw new OverlapConflictException(ErrorCode.BOOKING_CONFLICT, HttpStatus.CONFLICT, e.getMessage());
+		Booking saved = bookingService.saveOrConflict(booking);
+		publishCalendarEvent(booking, false);
+		
+		if (user.getUserPrefs().getConfirmBookings() && user.getUserPrefs().getEmailNotification()) {
+			appEventPublisher.publishEvent(
+				new BookingConfirmedEvent(
+					saved.getId(),
+					user.getEmail(),
+					user.getName(),
+					saved.getRoom().getName(),
+					saved.getStartsAt(),
+					saved.getEndsAt()
+				)
+			);
 		}
 		
 		return ResponseEntity.ok(booking);
 	}
 	
+	// MARK: addBookings()
 	@PostMapping("/add-bookings")
 	public ResponseEntity<List<Booking>> addBookings(@RequestBody List<BookingRequest> requests) {
 		User user;
@@ -172,9 +176,10 @@ public class BookingController {
 				          .build();
 			
 			try {
-				bookingRepository.save(booking);
+				bookingService.validateSlot(booking.getRoom(), booking.getStartsAt(), booking.getEndsAt());
+				bookingService.saveOrConflict(booking);
 				publishCalendarEvent(booking, false);
-			} catch (DataIntegrityViolationException e) {
+			} catch (OverlapConflictException | BookingRuleException e) {
 				LOGGER.log(Level.WARNING, "Data Integrity Violation", e);
 				continue;
 			} catch (Exception e) {
@@ -192,6 +197,7 @@ public class BookingController {
 		}
 	}
 	
+	// MARK: editBooking
 	@PatchMapping("{id}/edit")
 	public ResponseEntity<?> editBooking(@PathVariable Long id, @RequestBody BookingRequest request,
 	                                     @AuthenticationPrincipal UserDetailsImpl userDetails) {
@@ -222,6 +228,10 @@ public class BookingController {
 			}
 		}
 		
+		if (changes.contains("startsAt") || changes.contains("endsAt")) {
+			bookingService.validateSlot(booking.getRoom(), booking.getStartsAt(), booking.getEndsAt());
+		}
+		
 		Set<User> attendees = request.getAttendees() == null
 		                      ? new HashSet<>()
 		                      : new HashSet<>(userRepository.findAllById(request.getAttendees()));
@@ -231,41 +241,37 @@ public class BookingController {
 		booking.setPurpose(request.getPurpose());
 		booking.setAttendees(attendees);
 		
-		try {
-			Booking saved = bookingRepository.save(booking);
-			
-			if (user.getUserPrefs().getEmailNotification() || user.getUserPrefs().getNotifyOnBookingChange()) {
-				LOGGER.info("Booking " + booking.getId() + " updated");
-				appEventPublisher.publishEvent(
-					new BookingChangedEvent(
-						saved.getId(),
-						user.getEmail(),
-						user.getName(),
-						saved.getRoom().getName(),
-						saved.getStartsAt(),
-						saved.getEndsAt(),
-						changes
-					)
-				);
-			}
-		} catch (DataIntegrityViolationException e) {
-			throw new OverlapConflictException(ErrorCode.BOOKING_CONFLICT, HttpStatus.CONFLICT, e.getMessage());
+		Booking saved = bookingService.saveOrConflict(booking);
+		
+		if (user.getUserPrefs().getEmailNotification() || user.getUserPrefs().getNotifyOnBookingChange()) {
+			LOGGER.info("Booking " + booking.getId() + " updated");
+			appEventPublisher.publishEvent(
+				new BookingChangedEvent(
+					saved.getId(),
+					user.getEmail(),
+					user.getName(),
+					saved.getRoom().getName(),
+					saved.getStartsAt(),
+					saved.getEndsAt(),
+					changes
+				)
+			);
 		}
 		
 		return ResponseEntity.ok(booking);
 	}
 	
+	// MARK: getMyBookings()
 	@GetMapping("/me")
-	public ResponseEntity<?> getMyBookings(@AuthenticationPrincipal UserDetails userDetails) {
+	public ResponseEntity<?> getMyBookings(@AuthenticationPrincipal UserDetailsImpl userDetails) {
 		Long id = userRepository.findByName(userDetails.getUsername()).orElseThrow().getId();
 		
-		List<Booking> bookings = bookingRepository.findAll().stream()
-			                         .filter(booking -> Objects.equals(booking.getUser().getId(), id))
-			                         .toList();
+		List<Booking> bookings = bookingRepository.findByUser_IdOrderByStartsAtDesc(id);
 		
 		return ResponseEntity.ok(bookings);
 	}
 	
+	// MARK: deleteBooking
 	@DeleteMapping("/delete/{id}")
 	public ResponseEntity<?> deleteBooking(@PathVariable Long id,
 	                                       @AuthenticationPrincipal UserDetails userDetails) {
@@ -284,6 +290,7 @@ public class BookingController {
 			       .build();
 	}
 	
+	// MARK: isAdmin()
 	private boolean isAdmin(UserDetails userDetails) {
 		return userDetails.getAuthorities().stream()
 			       .map(GrantedAuthority::getAuthority)
@@ -291,6 +298,7 @@ public class BookingController {
 			       .contains("ROLE_ADMIN");
 	}
 	
+	// MARK: cancelBooking()
 	@PatchMapping("/cancel/{id}")
 	public ResponseEntity<?> cancelBooking(@PathVariable Long id,
 	                                       @AuthenticationPrincipal UserDetailsImpl userDetails) {
@@ -304,8 +312,11 @@ public class BookingController {
 		
 		if (booking.getUser().getName().equals(userDetails.getUsername()) ||
 		    isAdmin(userDetails)) {
+			bookingService.requireFuture(booking);
+			
 			booking.setStatus(BookingStatus.CANCELLED);
-			booking.setCancelledAt(LocalDateTime.now());
+			booking.setCancelledAt(bookingService.now());
+			booking.setCancelledBy(user);
 			Booking saved = bookingRepository.save(booking);
 			publishCalendarEvent(booking, true);
 			
@@ -341,6 +352,7 @@ public class BookingController {
 		throw new SecurityException("You do not have the appropriate rights to cancel this booking");
 	}
 	
+	// MARK: uncancelBooking()
 	@PatchMapping("/uncancel/{id}")
 	public ResponseEntity<?> uncancelBooking(@PathVariable Long id,
 	                                         @AuthenticationPrincipal UserDetailsImpl
@@ -353,24 +365,22 @@ public class BookingController {
 		    isAdmin(userDetails)) {
 			booking.setStatus(BookingStatus.CONFIRMED);
 			booking.setCancelledAt(null);
+			booking.setCancelledBy(null);
 			
-			try {
-				bookingRepository.save(booking);
-				publishCalendarEvent(booking, false);
-				if (booking.getUser().getUserPrefs().getConfirmBookings()) {
-					appEventPublisher.publishEvent(
-						new BookingConfirmedEvent(
-							booking.getId(),
-							booking.getUser().getEmail(),
-							booking.getUser().getName(),
-							booking.getRoom().getName(),
-							booking.getStartsAt(),
-							booking.getEndsAt()
-						)
-					);
-				}
-			} catch (CannotAcquireLockException | DataIntegrityViolationException e) {
-				throw new OverlapConflictException(ErrorCode.BOOKING_CONFLICT, HttpStatus.CONFLICT, e.getMessage());
+			bookingService.saveOrConflict(booking);
+			publishCalendarEvent(booking, false);
+			
+			if (booking.getUser().getUserPrefs().getConfirmBookings()) {
+				appEventPublisher.publishEvent(
+					new BookingConfirmedEvent(
+						booking.getId(),
+						booking.getUser().getEmail(),
+						booking.getUser().getName(),
+						booking.getRoom().getName(),
+						booking.getStartsAt(),
+						booking.getEndsAt()
+					)
+				);
 			}
 			
 			return ResponseEntity.ok(booking);
