@@ -4,7 +4,7 @@ import { Room } from './room.model';
 export class Booking {
 	id = -1;
 	room = new Room();
-	userId = new User();
+	user = new User();
 	startsAt: Date = new Date();
 	endsAt: Date = new Date();
 	cancelledAt: Date | null = null;
@@ -14,7 +14,7 @@ export class Booking {
 	
 	constructor(id = -1,
 	            room = new Room(),
-	            userId = new User(),
+	            user = new User(),
 	            startsAt: Date = new Date(),
 	            endsAt: Date = new Date(),
 	            cancelledAt: Date | null = null,
@@ -23,7 +23,7 @@ export class Booking {
 	            attendees = []) {
 		this.id = id;
 		this.room = room;
-		this.userId = userId;
+		this.user = user;
 		this.startsAt = startsAt;
 		this.endsAt = endsAt;
 		this.cancelledAt = cancelledAt;

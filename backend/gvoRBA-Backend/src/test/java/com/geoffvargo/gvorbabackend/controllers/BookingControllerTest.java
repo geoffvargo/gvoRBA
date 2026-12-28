@@ -57,7 +57,7 @@ class BookingControllerTest {
 	 * Builds an existing booking and stubs the repositories so {@code editBooking} can find it.
 	 */
 	@BeforeEach
-	/// MARK: setup()
+	// MARK: setup()
 	void setUp() {
 		user = User.builder().id(7L).email("pat@example.com").name("Pat")
 			       .build();
@@ -111,6 +111,7 @@ class BookingControllerTest {
 		return captor.getValue().changes();
 	}
 	
+	// MARK: onlyPurposeChanged_reportsOnlyPurpose()
 	@Test
 	void onlyPurposeChanged_reportsOnlyPurpose() {
 		List<String> changes = editAndCaptureChanges(unchangedRequest().purpose("Retro")
@@ -119,6 +120,7 @@ class BookingControllerTest {
 		assertThat(changes).containsExactly("purpose");
 	}
 	
+	// MARK: nothingChanged_reportsNoChanges()
 	@Test
 	void nothingChanged_reportsNoChanges() {
 		List<String> changes = editAndCaptureChanges(unchangedRequest().build());
