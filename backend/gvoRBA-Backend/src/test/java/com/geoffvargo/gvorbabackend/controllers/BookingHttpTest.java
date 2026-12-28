@@ -28,10 +28,10 @@ import static org.assertj.core.api.AssertionsForClassTypes.*;
 
 @Slf4j
 @Testcontainers
+@AutoConfigureRestTestClient
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
                 properties = {"app.mfa.ecryption-password=concurrency-test-only",
                               "app.mfa.ecryption-salt=0123456789abcdef"})
-@AutoConfigureRestTestClient
 class BookingHttpTest {
 	@Container
 	@ServiceConnection
@@ -55,6 +55,7 @@ class BookingHttpTest {
 	
 	static final String PASSWORD = UUID.randomUUID().toString();
 	
+	// MARK: createMemberAndRoom()
 	@BeforeEach
 	void createMemberAndRoom() {
 		String suffix = String.valueOf(System.nanoTime());
@@ -197,5 +198,23 @@ class BookingHttpTest {
 		log.info("\n\n\n{}\n\n\n", JsonMapper.shared()
 			                           .readTree(bookingResponse.returnResult().getResponseBodyContent())
 			                           .toPrettyString());
+	}
+	
+	// MARK: roomListWithoutFiltersReturnsRooms()
+	@Test
+	void roomListWithoutFiltersReturnsRooms() {
+		String token = signIn();
+		
+		Room[] response = client.get().uri("/api/rooms")
+			                  .header("Authorization", "Bearer " + token)
+			                  .exchange()
+			                  .expectStatus()
+			                  .isEqualTo(HttpStatus.OK)
+			                  .returnResult(Room[].class)
+			                  .getResponseBody();
+		
+		log.info("\n\n\n{}\n\n\n", response.toString());
+		
+		assertThat(response).extracting(Room::getId).contains(room.getId());
 	}
 }
