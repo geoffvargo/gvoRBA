@@ -648,8 +648,7 @@ hardening, and engineering quality. Items are ordered by priority within each su
   `UsernameNotFoundException` for missing rooms and duplicate rooms in `RoomController`.
 - **IMP-16** Replace in-memory filtering with repository queries. `BookingController.getMyBookings`
   calls `findAll()` and filters by owner. `RoomController.getAllRooms` calls `findAll()` and filters by
-  name and capacity. Both scale with table size (NFR-3). **Done** (commit `0c41d18`). Remaining bug:
-  `getAllRooms` passes `name` and `minCapacity` to the query as `null` when the caller leaves them out.
+  name and capacity. Both scale with table size (NFR-3). **Done** (commit `0c41d18`). 
 - **IMP-17** Move to resource-oriented paths (`POST /api/bookings`, `DELETE /api/bookings/{id}`,
   `POST /api/bookings/{id}/cancel`, `POST /api/rooms`) and drop the duplicate `GET /api/auth/getUser`.
   The frontend `ApiService` must change in the same PR.

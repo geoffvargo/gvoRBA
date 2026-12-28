@@ -29,8 +29,8 @@ public class RoomController {
 	
 	// MARK: getAllRooms()
 	@GetMapping()
-	public ResponseEntity<?> getAllRooms(@RequestParam(required = false) String name,
-	                                     @RequestParam(required = false) Integer minCapacity) {
+	public ResponseEntity<?> getAllRooms(@RequestParam(defaultValue = "") String name,
+	                                     @RequestParam(defaultValue = "0") Integer minCapacity) {
 		List<Room> rooms = roomRepository.findByNameContainingAndCapacityGreaterThanEqual(name, minCapacity);
 		
 		return ResponseEntity.ok(rooms);
