@@ -54,7 +54,7 @@ export class BookingDetailsComponent implements OnInit {
 	readonly isCancelled = this.bookingStore.isCancelled;
 	
 	readonly isOwner = computed(() =>
-		this.isAdmin() || this.currUser()?.id === this.booking().userId.id);
+		this.isAdmin() || this.currUser()?.id === this.booking().user.id);
 	readonly attendeeNames = computed(() => {
 		return this.booking().attendees.map(attendee => attendee.name).join(', ');
 	});
@@ -98,7 +98,7 @@ export class BookingDetailsComponent implements OnInit {
 		
 		return {
 			roomId: this.booking().room.id,
-			userId: this.booking().userId.id,
+			userId: this.booking().user.id,
 			startsAt: startsAt,
 			endsAt: endsAt,
 			purpose,

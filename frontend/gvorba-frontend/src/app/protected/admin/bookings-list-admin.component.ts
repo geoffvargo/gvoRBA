@@ -83,7 +83,7 @@ export class BookingsListAdminComponent implements OnInit, AfterViewInit {
 				case 'roomId':
 					return item.room.id;
 				case 'userId':
-					return item.userId.id;
+					return item.user.id;
 				case 'startsAt':
 					return item.startsAt.getTime();
 				case 'endsAt':
