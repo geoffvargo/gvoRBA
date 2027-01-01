@@ -34,3 +34,4 @@ build/
 
 ### Secrets ###
 /.env
+/http/http-client.private.env.json

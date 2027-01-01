@@ -1,6 +1,6 @@
 ### GET /api/bookings/{id}/calendar.ics
-# Run with the "dev" environment. Tokens in http-client.private.env.json are signed with the dev jwtSecret
-# from application.yaml (HS256, exp 2100), so they only work against a local backend.
+# Run with the "dev" environment. Put fresh tokens in http-client.private.env.json first: sign in to
+# your local backend and copy each jwtToken. They last 15 minutes.
 # userToken  = Holden_Marquardt42 (ROLE_USER), adminToken = admin (ROLE_ADMIN)
 # Seed data: 1252 = CONFIRMED, owned by admin; 852 = CANCELLED, owned by Holden_Marquardt42.
 # Assertions describe the intended behavior; cases 2-4 fail until the ownership check and error mapping are fixed.
