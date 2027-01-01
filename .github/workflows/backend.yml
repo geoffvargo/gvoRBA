@@ -51,7 +51,7 @@ jobs:
         run: chmod +x mvnw
 
       - name: Run tests
-        run: ./mvnw --batch-mode verify
+        run: JWT_SECRET=$(openssl rand -base64 48) ./mvnw --batch-mode verify
         env:
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/booking
           SPRING_DATASOURCE_USERNAME: booking
