@@ -43,7 +43,7 @@ spring:
       "[mail.smtp.writetimeout]": 5000
 
   app:
-    jwtSecret: "mySecretKey123912738aopsgjnspkmndfsopkvajoirjg94gf2opfng2moknm"
+    jwtSecret: ${JWT_SECRET}
     jwtExpirationMs: 900_000
 
   datasource:

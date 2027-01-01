@@ -71,6 +71,7 @@ This starts PostgreSQL only. The backend and frontend run separately.
 
 | Variable                  | Value                                                                                           |
 |---------------------------|-------------------------------------------------------------------------------------------------|
+| `JWT_SECRET`              | A Base64 key of at least 32 bytes. Make one with `openssl rand -base64 48`. |
 | `MFA_ENCRYPTION_PASSWORD` | Any password. It encrypts the two-factor secrets, so keep the same value between runs.          |
 | `MFA_ENCRYPTION_SALT`     | At least 16 hexadecimal characters, such as `0123456789abcdef`. Keep the same value between runs. |
 | `SEED_PASSWORD`           | The password for the two demo accounts, `user1` and `admin`.                                    |
