@@ -132,4 +132,12 @@ class BookingControllerAuthorizationTest {
 		assertThatThrownBy(() -> controller.uncancelBooking(booking.getId(), userDetails)).isInstanceOf(
 			OverlapConflictException.class);
 	}
+	
+	@Test
+	// MARK: strangerCannotReadBooking()
+	void strangerCannotReadBooking() {
+		val result = controller.getBookingById(booking.getId(), stranger);
+		
+		assertThat(result.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+	}
 }

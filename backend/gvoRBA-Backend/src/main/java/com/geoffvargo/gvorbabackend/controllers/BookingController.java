@@ -101,7 +101,7 @@ public class BookingController {
 		if (!booking.getUser().getId().equals(userDetails.getId())
 		    && booking.getAttendees().stream().noneMatch(attendee -> attendee.getId().equals(userDetails.getId()))
 		    && !isAdmin(userDetails)) {
-			ResponseEntity.notFound()
+			return ResponseEntity.notFound()
 				.build();
 		}
 		
